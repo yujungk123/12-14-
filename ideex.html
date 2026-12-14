@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>보물섬 럭키 드로우</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh;
+    font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+    background: linear-gradient(180deg, #7dd3fc 0%, #38bdf8 40%, #0ea5e9 100%);
+    color: #1e293b; display: flex; flex-direction: column; align-items: center;
+    padding: 20px 12px 40px;
+  }
+  header { text-align: center; color: #fff; text-shadow: 0 2px 4px rgba(0,0,0,.25); }
+  header h1 { margin: 0 0 4px; font-size: 2rem; }
+  header p { margin: 0 0 14px; }
+  .hud {
+    display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin-bottom: 14px;
+  }
+  .hud div {
+    background: #fff; border-radius: 999px; padding: 8px 16px; font-weight: bold;
+    box-shadow: 0 3px 0 rgba(0,0,0,.15);
+  }
+  .panel {
+    background: #fde68a; border: 6px solid #d97706; border-radius: 24px;
+    padding: 16px; box-shadow: 0 8px 20px rgba(0,0,0,.25); max-width: 560px; width: 100%;
+  }
+  .help { font-size: .9rem; margin: 0 0 12px; line-height: 1.5; }
+  #grid {
+    display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px;
+  }
+  .cell {
+    aspect-ratio: 1; border: none; border-radius: 10px; cursor: pointer;
+    background: #f59e0b url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Ccircle cx='3' cy='3' r='1' fill='%23b45309' opacity='.4'/%3E%3C/svg%3E");
+    box-shadow: inset 0 -4px 0 #b45309; font-size: 1.6rem;
+    display: flex; align-items: center; justify-content: center;
+    transition: transform .1s;
+  }
+  .cell:hover:not(.dug) { transform: translateY(-2px); background-color: #fbbf24; }
+  .cell.dug { cursor: default; background: #78350f; box-shadow: inset 0 3px 6px rgba(0,0,0,.5); color: #fff; font-size: 1.1rem; font-weight: bold; }
+  .cell.dug.found { background: #fef3c7; animation: pop .4s; font-size: 1.7rem; }
+  .cell.dug.boom { background: #7f1d1d; animation: shake .4s; font-size: 1.7rem; }
+  .cell.reveal { opacity: .55; }
+  .h1 { color: #f87171; } .h2 { color: #fb923c; } .h3 { color: #facc15; } .h4 { color: #93c5fd; }
+  @keyframes pop { 0%{transform:scale(.5)} 70%{transform:scale(1.2)} 100%{transform:scale(1)} }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-5px)} 75%{transform:translateX(5px)} }
+  #log { min-height: 1.6em; margin: 12px 0 8px; text-align: center; font-weight: bold; }
+  button.big {
+    display: block; margin: 8px auto 0; padding: 12px 28px; font-size: 1.1rem; font-weight: bold;
+    border: none; border-radius: 14px; cursor: pointer; color: #fff; background: #e11d48;
+    box-shadow: 0 5px 0 #9f1239; font-family: inherit;
+  }
+  button.big:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 2px 0 #9f1239; }
+  button.big:disabled { background: #94a3b8; box-shadow: 0 5px 0 #64748b; cursor: not-allowed; }
+  button.ghost { background: #0369a1; box-shadow: 0 5px 0 #075985; }
+  .wheel-wrap { position: relative; width: 340px; max-width: 100%; margin: 0 auto; }
+  .wheel-wrap canvas { width: 100%; height: auto; display: block; }
+  .pointer {
+    position: absolute; top: -6px; left: 50%; transform: translateX(-50%);
+    width: 0; height: 0; border-left: 18px solid transparent; border-right: 18px solid transparent;
+    border-top: 34px solid #e11d48; filter: drop-shadow(0 2px 2px rgba(0,0,0,.4)); z-index: 2;
+  }
+  #prizeList { list-style: none; padding: 0; margin: 12px 0 0; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  #prizeList li { background: #fff; border-radius: 12px; padding: 6px 12px; font-weight: bold; box-shadow: 0 2px 0 rgba(0,0,0,.15); }
+  #summary { text-align: center; margin-top: 12px; font-size: 1.1rem; font-weight: bold; }
+  #toast {
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%) scale(0);
+    background: #fff; border: 5px solid #f59e0b; border-radius: 20px; padding: 24px 36px;
+    text-align: center; font-size: 1.4rem; font-weight: bold; z-index: 10;
+    box-shadow: 0 10px 40px rgba(0,0,0,.35); transition: transform .25s;
+  }
+  #toast.show { transform: translate(-50%,-50%) scale(1); }
+  #toast .emoji { font-size: 3.5rem; display: block; }
+  .confetti { position: fixed; top: -40px; font-size: 1.6rem; pointer-events: none; z-index: 11; animation: fall linear forwards; }
+  @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🏝️ 보물섬 럭키 드로우</h1>
+  <p>섬을 파서 추첨권을 모으고, 룰렛을 돌려 상품을 받아가세요!</p>
+</header>
+
+<div class="hud">
+  <div>⛏️ 남은 삽질 <span id="digs">0</span></div>
+  <div>🎟️ 추첨권 <span id="tickets">0</span></div>
+  <div>🎁 상품 <span id="prizeCount">0</span></div>
+</div>
+
+<section class="panel" id="huntStage">
+  <p class="help">
+    🎟️ 추첨권 +1 · 💰 보물상자 추첨권 +2 · ⛏️ 삽 +3 · 💣 함정 삽 -2<br>
+    빈 땅에는 <b>가장 가까운 보물까지의 거리</b>가 나와요. 🔥 숫자가 작을수록 가까워요!
+  </p>
+  <div id="grid"></div>
+  <div id="log">어디를 파볼까요?</div>
+  <button class="big" id="toDraw" disabled>🎡 추첨하러 가기</button>
+</section>
+
+<section class="panel" id="drawStage" hidden>
+  <p class="help" style="text-align:center">추첨권 1장으로 룰렛을 1번 돌릴 수 있어요.<br>
+    👑 1등 황금왕관 · 🎮 2등 게임기 · 🧸 3등 곰인형 · 🍫 초콜릿 · 🍬 사탕 · 💨 꽝</p>
+  <div class="wheel-wrap">
+    <div class="pointer"></div>
+    <canvas id="wheel" width="680" height="680"></canvas>
+  </div>
+  <button class="big" id="spinBtn">돌리기!</button>
+  <ul id="prizeList"></ul>
+  <div id="summary"></div>
+  <button class="big ghost" id="restartBtn" hidden>🔄 새 게임</button>
+</section>
+
+<div id="toast"></div>
+
+<script>
+const SIZE = 7, START_DIGS = 15;
+const ITEMS = [
+  { type: 'ticket', emoji: '🎟️', count: 6 },
+  { type: 'chest',  emoji: '💰', count: 2 },
+  { type: 'shovel', emoji: '⛏️', count: 3 },
+  { type: 'bomb',   emoji: '💣', count: 4 },
+];
+const SEGMENTS = [
+  { emoji: '👑', name: '황금왕관', rank: '1등', color: '#facc15' },
+  { emoji: '💨', name: '꽝',       rank: '',    color: '#cbd5e1' },
+  { emoji: '🍫', name: '초콜릿',   rank: '',    color: '#a78bfa' },
+  { emoji: '🧸', name: '곰인형',   rank: '3등', color: '#fb923c' },
+  { emoji: '🍬', name: '사탕',     rank: '',    color: '#f472b6' },
+  { emoji: '💨', name: '꽝',       rank: '',    color: '#e2e8f0' },
+  { emoji: '🎮', name: '게임기',   rank: '2등', color: '#34d399' },
+  { emoji: '🍫', name: '초콜릿',   rank: '',    color: '#c4b5fd' },
+  { emoji: '💨', name: '꽝',       rank: '',    color: '#cbd5e1' },
+  { emoji: '🧸', name: '곰인형',   rank: '3등', color: '#fdba74' },
+  { emoji: '🍬', name: '사탕',     rank: '',    color: '#f9a8d4' },
+  { emoji: '🍫', name: '초콜릿',   rank: '',    color: '#a78bfa' },
+];
+
+const $ = id => document.getElementById(id);
+let cells, digs, tickets, prizes, huntOver, spinning, rotation = 0;
+
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function newGame() {
+  cells = Array.from({ length: SIZE * SIZE }, () => ({ item: null, dug: false }));
+  const spots = shuffle([...cells.keys()]);
+  let k = 0;
+  for (const it of ITEMS) for (let n = 0; n < it.count; n++) cells[spots[k++]].item = it;
+  digs = START_DIGS; tickets = 0; prizes = []; huntOver = false; spinning = false;
+  $('huntStage').hidden = false; $('drawStage').hidden = true;
+  $('restartBtn').hidden = true; $('summary').textContent = ''; $('prizeList').innerHTML = '';
+  $('log').textContent = '어디를 파볼까요?';
+  buildGrid(); render(); drawWheel();
+}
+
+function isTreasure(c) { return c.item && (c.item.type === 'ticket' || c.item.type === 'chest'); }
+
+function nearestTreasure(i) {
+  const r = Math.floor(i / SIZE), col = i % SIZE;
+  let best = Infinity;
+  cells.forEach((c, j) => {
+    if (!c.dug && isTreasure(c)) {
+      const d = Math.abs(Math.floor(j / SIZE) - r) + Math.abs(j % SIZE - col);
+      if (d < best) best = d;
+    }
+  });
+  return best;
+}
+
+function buildGrid() {
+  const g = $('grid');
+  g.innerHTML = '';
+  cells.forEach((_, i) => {
+    const b = document.createElement('button');
+    b.className = 'cell';
+    b.onclick = () => dig(i);
+    g.appendChild(b);
+  });
+}
+
+function render() {
+  $('digs').textContent = digs;
+  $('tickets').textContent = tickets;
+  $('prizeCount').textContent = prizes.filter(p => p.name !== '꽝').length;
+  const btns = $('grid').children;
+  cells.forEach((c, i) => {
+    const b = btns[i];
+    b.className = 'cell';
+    b.textContent = '';
+    if (c.dug) {
+      b.classList.add('dug');
+      if (c.item) {
+        b.textContent = c.item.emoji;
+        b.classList.add(c.item.type === 'bomb' ? 'boom' : 'found');
+      } else {
+        const d = nearestTreasure(i);
+        if (d === Infinity) b.textContent = '·';
+        else {
+          b.textContent = (d <= 1 ? '🔥' : '') + d;
+          b.classList.add('h' + Math.min(d, 4));
+        }
+      }
+    } else if (huntOver && c.item) {
+      b.textContent = c.item.emoji;
+      b.classList.add('reveal');
+    }
+  });
+  $('toDraw').disabled = tickets === 0 && !huntOver;
+  $('toDraw').textContent = huntOver ? '🎡 추첨하러 가기' : '🎡 지금 바로 추첨하러 가기';
+}
+
+function dig(i) {
+  const c = cells[i];
+  if (huntOver || c.dug || digs <= 0) return;
+  c.dug = true;
+  digs--;
+  let msg;
+  const t = c.item && c.item.type;
+  if (t === 'ticket')      { tickets += 1; msg = '🎟️ 추첨권 발견! (+1)'; }
+  else if (t === 'chest')  { tickets += 2; msg = '💰 보물상자! 추첨권 +2'; }
+  else if (t === 'shovel') { digs += 3;    msg = '⛏️ 새 삽을 찾았다! 삽질 +3'; }
+  else if (t === 'bomb')   { digs = Math.max(0, digs - 2); msg = '💣 펑! 함정이다… 삽질 -2'; }
+  else {
+    const d = nearestTreasure(i);
+    msg = d === Infinity ? '흙뿐이네요.' : d <= 1 ? '🔥 엄청 뜨거워요! 바로 옆이에요!' : d <= 2 ? '♨️ 따뜻해요!' : d <= 3 ? '🌤️ 미지근해요.' : '🧊 차가워요…';
+  }
+  const left = cells.some(x => !x.dug && isTreasure(x));
+  if (digs === 0 || !left) {
+    huntOver = true;
+    msg += left ? '  — 삽질 끝! 추첨하러 가요!' : '  — 보물을 전부 찾았어요! 🎉';
+  }
+  $('log').textContent = msg;
+  render();
+}
+
+function goDraw() {
+  huntOver = true;
+  $('huntStage').hidden = true;
+  $('drawStage').hidden = false;
+  updateDrawUI();
+}
+
+function updateDrawUI() {
+  $('tickets').textContent = tickets;
+  $('prizeCount').textContent = prizes.filter(p => p.name !== '꽝').length;
+  $('spinBtn').disabled = tickets <= 0 || spinning;
+  $('spinBtn').textContent = tickets > 0 ? `돌리기! (🎟️ ${tickets}장 남음)` : '추첨권이 없어요';
+  if (tickets <= 0 && !spinning) {
+    const won = prizes.filter(p => p.name !== '꽝');
+    $('summary').textContent = won.length
+      ? `🎉 최종 상품: ${won.map(p => p.emoji).join(' ')} 총 ${won.length}개!`
+      : '😢 아쉽게도 상품이 없어요. 다시 도전!';
+    $('restartBtn').hidden = false;
+  }
+}
+
+function drawWheel() {
+  const cv = $('wheel'), ctx = cv.getContext('2d');
+  const R = cv.width / 2, n = SEGMENTS.length, a = Math.PI * 2 / n;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.save();
+  ctx.translate(R, R);
+  ctx.beginPath(); ctx.arc(0, 0, R - 4, 0, Math.PI * 2); ctx.fillStyle = '#b45309'; ctx.fill();
+  ctx.rotate(rotation);
+  SEGMENTS.forEach((s, i) => {
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, R - 22, i * a, (i + 1) * a);
+    ctx.closePath();
+    ctx.fillStyle = s.color; ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 4; ctx.stroke();
+    ctx.save();
+    ctx.rotate(i * a + a / 2);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '56px serif';
+    ctx.fillText(s.emoji, R * 0.68, 0);
+    if (s.rank) {
+      ctx.font = 'bold 26px sans-serif'; ctx.fillStyle = '#1e293b';
+      ctx.fillText(s.rank, R * 0.42, 0);
+    }
+    ctx.restore();
+  });
+  ctx.restore();
+  ctx.beginPath(); ctx.arc(R, R, 46, 0, Math.PI * 2);
+  ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = '#b45309'; ctx.stroke();
+  ctx.font = '44px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('🎁', R, R + 2);
+}
+
+function spin() {
+  if (spinning || tickets <= 0) return;
+  spinning = true;
+  tickets--;
+  updateDrawUI();
+  const n = SEGMENTS.length, a = Math.PI * 2 / n;
+  const idx = Math.floor(Math.random() * n);
+  const jitter = (Math.random() - 0.5) * a * 0.7;
+  const target = -Math.PI / 2 - (idx * a + a / 2) + jitter;
+  const TAU = Math.PI * 2;
+  const delta = ((target - rotation) % TAU + TAU) % TAU + TAU * 5;
+  const start = rotation, dur = 4000, t0 = performance.now();
+  function frame(now) {
+    const p = Math.min(1, (now - t0) / dur);
+    rotation = start + delta * (1 - Math.pow(1 - p, 3));
+    drawWheel();
+    if (p < 1) requestAnimationFrame(frame);
+    else { rotation %= TAU; finishSpin(SEGMENTS[idx]); }
+  }
+  requestAnimationFrame(frame);
+}
+
+function finishSpin(seg) {
+  prizes.push(seg);
+  const li = document.createElement('li');
+  li.textContent = seg.name === '꽝' ? '💨 꽝' : `${seg.emoji} ${seg.rank ? seg.rank + ' ' : ''}${seg.name}`;
+  $('prizeList').appendChild(li);
+  const title = seg.name === '꽝' ? '아쉬워요, 꽝!' : seg.rank ? `${seg.rank} 당첨! ${seg.name}` : `${seg.name} 당첨!`;
+  showToast(seg.emoji, title);
+  if (seg.rank === '1등' || seg.rank === '2등') confetti();
+  spinning = false;
+  updateDrawUI();
+}
+
+function showToast(emoji, text) {
+  const t = $('toast');
+  t.innerHTML = `<span class="emoji">${emoji}</span>${text}`;
+  t.classList.add('show');
+  clearTimeout(showToast.timer);
+  showToast.timer = setTimeout(() => t.classList.remove('show'), 1600);
+}
+
+function confetti() {
+  const pieces = ['🎉', '✨', '🎊', '⭐', '💛'];
+  for (let i = 0; i < 40; i++) {
+    const d = document.createElement('div');
+    d.className = 'confetti';
+    d.textContent = pieces[i % pieces.length];
+    d.style.left = Math.random() * 100 + 'vw';
+    d.style.animationDuration = 2 + Math.random() * 2 + 's';
+    d.style.animationDelay = Math.random() * 0.5 + 's';
+    document.body.appendChild(d);
+    setTimeout(() => d.remove(), 5000);
+  }
+}
+
+$('toDraw').onclick = goDraw;
+$('spinBtn').onclick = spin;
+$('restartBtn').onclick = newGame;
+$('toast').onclick = () => $('toast').classList.remove('show');
+newGame();
+</script>
+</body>
+</html>
